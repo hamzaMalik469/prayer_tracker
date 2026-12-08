@@ -218,7 +218,12 @@ class _StatisticsContent extends StatelessWidget {
                         _BarLegend(
                             color: AppColors.notRecordedColor,
                             label: 'No Record',
-                            obt: stats.totalNotRecorded,
+                            obt: stats.totalPossible -
+                                (stats.totalPrayed +
+                                    stats.totalLatePrayed +
+                                    stats.totalQadaPrayed +
+                                    stats.totalMissed +
+                                    stats.totalNotRecorded),
                             total: stats.totalPossible),
                       ],
                     )
@@ -681,7 +686,6 @@ class _StreakStatItem extends StatelessWidget {
                   .textTheme
                   .headlineMedium
                   ?.copyWith(fontWeight: FontWeight.w700)),
-          
           Text(label,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

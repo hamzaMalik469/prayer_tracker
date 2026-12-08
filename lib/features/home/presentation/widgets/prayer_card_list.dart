@@ -345,10 +345,9 @@ class PrayerCard extends StatelessWidget {
                         ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(width: AppSpacing.sm),
                 Text(prayerTime.prayerType.arabicName,
-                    style: Theme.of(ctx)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(color: colorScheme.onSurfaceVariant)),
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700)),
               ]),
             ),
             const Divider(height: 1),

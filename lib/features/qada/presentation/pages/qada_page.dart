@@ -13,8 +13,16 @@ import '../../../prayer_times/domain/entities/prayer_time_entity.dart';
 import '../../domain/entities/qada_record_entity.dart';
 import '../providers/qada_provider.dart';
 
-class QadaPage extends StatelessWidget {
+class QadaPage extends StatefulWidget {
   const QadaPage({super.key});
+
+  @override
+  State<QadaPage> createState() => _QadaPageState();
+}
+
+class _QadaPageState extends State<QadaPage> {
+  PrayerType? _selectedPendingFilter;
+  bool _oldestFirst = true; // Default: oldest first (recommended sequence)
 
   @override
   Widget build(BuildContext context) {
@@ -40,36 +48,19 @@ class QadaPage extends StatelessWidget {
 
   Widget _buildBody(
       BuildContext context, QadaProvider qada, AuthProvider auth) {
-    final fjrCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.fajr)
-        .length;
-    final zuhrCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.dhuhr)
-        .length;
-    final asrCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.asr)
-        .length;
-    final maghribCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.maghrib)
-        .length;
-    final ishaCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.isha)
-        .length;
-    final completedFjrCount = qada.summary.completedRecords
-        .where((r) => r.prayerType == PrayerType.fajr)
-        .length;
-    final completedZuharCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.dhuhr)
-        .length;
-    final completedAsarCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.asr)
-        .length;
-    final completedMaghribCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.dhuhr)
-        .length;
-    final completedIshaCount = qada.summary.pendingSortedOldestFirst
-        .where((r) => r.prayerType == PrayerType.dhuhr)
-        .length;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    // 1. Filter pending records
+    var filteredPendingRecords = _selectedPendingFilter == null
+        ? List<QadaRecordEntity>.from(qada.summary.pendingSortedOldestFirst)
+        : qada.summary.pendingSortedOldestFirst
+            .where((r) => r.prayerType == _selectedPendingFilter)
+            .toList();
+
+    // 2. Sort by date (Oldest vs Newest)
+    filteredPendingRecords.sort((a, b) => _oldestFirst
+        ? a.missedDate.compareTo(b.missedDate)
+        : b.missedDate.compareTo(a.missedDate));
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -80,115 +71,153 @@ class QadaPage extends StatelessWidget {
         _SummaryCard(qada: qada),
         const SizedBox(height: AppSpacing.md),
 
-        Text('Completed Qada',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.prayedColor,
-                )),
+        // Completed Qada Section
+        Text(
+          'Completed Qada',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: AppColors.prayedColor,
+              ),
+        ),
         const SizedBox(height: AppSpacing.sm),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _PrayTypeCount(
-              count: completedFjrCount,
-              prayer: 'Fajar',
-            ),
-            _PrayTypeCount(
-              count: completedZuharCount,
-              prayer: 'Dhuhar',
-            ),
-            _PrayTypeCount(
-              count: completedAsarCount,
-              prayer: 'Asar',
-            ),
-            _PrayTypeCount(
-              count: completedMaghribCount,
-              prayer: 'Maghrib',
-            ),
-            _PrayTypeCount(
-              count: completedIshaCount,
-              prayer: 'Esha',
-            ),
-          ],
+          children: PrayerTypeExtension.obligatory.map((type) {
+            final count = qada.summary.completedRecords
+                .where((r) => r.prayerType == type)
+                .length;
+            return Expanded(
+              child: _PrayTypeCount(
+                count: count,
+                prayer: type.displayName,
+              ),
+            );
+          }).toList(),
         ),
 
-        const SizedBox(height: AppSpacing.sm),
-        // Pending Qada list
+        const SizedBox(height: AppSpacing.md),
+
+        // Pending Qada Section
         if (qada.summary.totalPending > 0) ...[
-          Text('Pending Qada',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  )),
-          const SizedBox(height: AppSpacing.sm),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _PrayTypeCount(
-                count: fjrCount,
-                prayer: 'Fajar',
+              Text(
+                _selectedPendingFilter == null
+                    ? 'Pending Qada'
+                    : 'Pending ${_selectedPendingFilter!.displayName} (${filteredPendingRecords.length})',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
-              _PrayTypeCount(
-                count: zuhrCount,
-                prayer: 'Dhuhar',
+              if (_selectedPendingFilter != null)
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _selectedPendingFilter = null),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                  ),
+                  child: const Text('Show All'),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+
+          // Count Cards
+          Row(
+            children: PrayerTypeExtension.obligatory.map((type) {
+              final count = qada.summary.pendingSortedOldestFirst
+                  .where((r) => r.prayerType == type)
+                  .length;
+              final isSelected = _selectedPendingFilter == type;
+
+              return Expanded(
+                child: _PrayTypeCount(
+                  count: count,
+                  prayer: type.displayName,
+                  isSelected: isSelected,
+                  onTap: () {
+                    setState(() {
+                      if (_selectedPendingFilter == type) {
+                        _selectedPendingFilter = null;
+                      } else {
+                        _selectedPendingFilter = type;
+                      }
+                    });
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // ── Sorting Control Bar ──────────────────────────────────────────
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Showing ${filteredPendingRecords.length} records',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
               ),
-              _PrayTypeCount(
-                count: asrCount,
-                prayer: 'Asar',
-              ),
-              _PrayTypeCount(
-                count: maghribCount,
-                prayer: 'Maghrib',
-              ),
-              _PrayTypeCount(
-                count: ishaCount,
-                prayer: 'Esha',
+              OutlinedButton.icon(
+                onPressed: () {
+                  setState(() => _oldestFirst = !_oldestFirst);
+                },
+                icon: Icon(
+                  _oldestFirst
+                      ? Icons.arrow_downward_rounded
+                      : Icons.arrow_upward_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  _oldestFirst ? 'Oldest' : 'Newest',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: 0,
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          ...qada.summary.pendingSortedOldestFirst.map(
-            (record) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _QadaRecordCard(
-                record: record,
-                userId: auth.userId!,
-                pending: true,
+
+          // Display filtered & sorted pending cards
+          if (filteredPendingRecords.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+              child: Center(
+                child: Text(
+                  'No pending ${_selectedPendingFilter?.displayName} prayers.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            )
+          else
+            ...filteredPendingRecords.map(
+              (record) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: _QadaRecordCard(
+                  record: record,
+                  userId: auth.userId!,
+                  pending: true,
+                ),
               ),
             ),
-          ),
           const SizedBox(height: AppSpacing.md),
         ],
-
-        // // Completed Qada list
-        // if (qada.summary.totalCompleted > 0) ...[
-        //   Text('Completed Qada',
-        //       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        //             fontWeight: FontWeight.w700,
-        //             color: AppColors.prayedColor,
-        //           )),
-        //   const SizedBox(height: AppSpacing.sm),
-        //   ...qada.summary.completedRecords
-        //       .take(20) // show last 20 completed
-        //       .map(
-        //         (record) => Padding(
-        //           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        //           child: _QadaRecordCard(
-        //             record: record,
-        //             userId: auth.userId!,
-        //             pending: false,
-        //           ),
-        //         ),
-        //       ),
-        //   const SizedBox(height: AppSpacing.md),
-        // ],
-
-        // // Empty state
-        // if (qada.summary.total == 0)
-        //   _EmptyCard(onAdd: () => _showAddSheet(context)),
 
         // Disclaimer
         _Disclaimer(),
         const SizedBox(height: AppSpacing.xl),
+
         // How it works
         _HowItWorksCard(),
       ],
@@ -204,57 +233,80 @@ class QadaPage extends StatelessWidget {
   }
 }
 
+// ── Prayer Type Count Card ───────────────────────────────────────────────────
+
 class _PrayTypeCount extends StatelessWidget {
   const _PrayTypeCount({
     super.key,
     required this.count,
     required this.prayer,
+    this.isSelected = false,
+    this.onTap,
   });
 
   final int count;
   final String prayer;
+  final bool isSelected;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.sm,
-      ),
-      margin: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withOpacity(0.35),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: colorScheme.outlineVariant,
-          width: 1,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 4,
+            vertical: AppSpacing.sm,
+          ),
+          margin: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? colorScheme.primaryContainer.withOpacity(0.6)
+                : colorScheme.surfaceContainerHighest.withOpacity(0.35),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color:
+                  isSelected ? colorScheme.primary : colorScheme.outlineVariant,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                prayer,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: isSelected
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                count.toString(),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: isSelected ? colorScheme.primary : null,
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+            ],
+          ),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            prayer,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            count.toString(),
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-        ],
       ),
     );
   }
 }
+
 // ── How It Works ──────────────────────────────────────────────────────────────
 
 class _HowItWorksCard extends StatelessWidget {
@@ -506,51 +558,6 @@ class _QadaRecordCard extends StatelessWidget {
                 ),
                 child: const Text('Complete'),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Empty State ───────────────────────────────────────────────────────────────
-
-class _EmptyCard extends StatelessWidget {
-  const _EmptyCard({required this.onAdd});
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          children: [
-            Icon(Icons.check_circle_rounded,
-                size: 64, color: AppColors.prayedColor.withOpacity(0.8)),
-            const SizedBox(height: AppSpacing.md),
-            Text('No Qada Prayers',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Your Qada balance is clear.\n'
-              'Mark prayers as Missed on the home screen and add them here.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    height: 1.5,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            OutlinedButton.icon(
-              onPressed: onAdd,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Historical Missed Prayer'),
-            ),
           ],
         ),
       ),
